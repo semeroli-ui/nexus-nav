@@ -1,0 +1,18 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "nexus-nav"
+compatibility_date = "2024-11-01"
+pages_build_output_dir = "public"
+
+# ---------- D1：存放分类 / 站点 / 设置 / 管理员账号（强一致，主数据源）
+[[d1_databases]]
+binding = "DB"
+database_name = "nexus-nav-db"
+database_id = "在这里填你的 D1 database_id"
+
+# ---------- KV：存放公开数据缓存 + 登录限流（读多写少，加速与保护）
+[[kv_namespaces]]
+binding = "KV"
+id = "在这里填你的 KV namespace id"
+
+# 线上通过 `wrangler pages secret put AUTH_SECRET` 注入签名密钥，
+# 本地开发时在 .dev.vars 里配置（见 .dev.vars.example）

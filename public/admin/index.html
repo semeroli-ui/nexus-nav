@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>控制台 · NEXUS 星穹导航</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+  <div class="aura" aria-hidden="true"></div>
+  <div class="grid-bg" aria-hidden="true"></div>
+
+  <!-- ==================== 登录页 ==================== -->
+  <div class="login-wrap" id="loginView">
+    <div class="login-card">
+      <div class="login-logo">N</div>
+      <h1>控制台登录</h1>
+      <p class="login-sub">NEXUS · 星穹导航 管理系统</p>
+      <form id="loginForm" autocomplete="on">
+        <label>
+          <span>管理员账号</span>
+          <input id="loginUser" type="text" value="admin" autocomplete="username" required />
+        </label>
+        <label>
+          <span>密码</span>
+          <input id="loginPass" type="password" autocomplete="current-password" placeholder="首次默认 admin123" required />
+        </label>
+        <button class="btn primary block" type="submit" id="loginBtn">进入控制台</button>
+        <p class="form-err" id="loginErr"></p>
+      </form>
+      <a class="login-back" href="/">← 返回导航站</a>
+    </div>
+  </div>
+
+  <!-- ==================== 管理后台 ==================== -->
+  <div class="app" id="appView" hidden>
+    <aside class="sidebar">
+      <div class="side-brand">
+        <span class="side-mark">N</span>
+        <div>
+          <strong>NEXUS</strong>
+          <em>CONTROL PANEL</em>
+        </div>
+      </div>
+
+      <nav class="side-nav" id="sideNav">
+        <button data-view="dashboard" class="active"><i>◧</i><span>仪表盘</span></button>
+        <button data-view="categories"><i>◈</i><span>分类管理</span></button>
+        <button data-view="sites"><i>⌘</i><span>站点管理</span></button>
+        <button data-view="settings"><i>⚙</i><span>站点设置</span></button>
+        <button data-view="account"><i>⚿</i><span>账号安全</span></button>
+      </nav>
+
+      <div class="side-foot">
+        <div class="side-user"><i></i><span id="sideUser">admin</span></div>
+        <button class="logout" id="logoutBtn" type="button">退出登录</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="content-head">
+        <div>
+          <h1 id="pageTitle">仪表盘</h1>
+          <p id="pageDesc">概览站点运行状态</p>
+        </div>
+        <div class="head-actions" id="headActions"></div>
+      </header>
+
+      <!-- 仪表盘 -->
+      <section class="view" data-view="dashboard">
+        <div class="stat-grid" id="statGrid">
+          <div class="stat-card"><span class="stat-label">站点总数</span><strong id="statSites">–</strong><small>个收录资源</small></div>
+          <div class="stat-card"><span class="stat-label">分类总数</span><strong id="statCats">–</strong><small>个导航分类</small></div>
+          <div class="stat-card"><span class="stat-label">数据版本</span><strong id="statVersion">–</strong><small>KV 缓存版本</small></div>
+          <div class="stat-card"><span class="stat-label">运行状态</span><strong class="ok">ONLINE</strong><small>Pages + D1 + KV</small></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>系统说明</h2></div>
+          <div class="panel-body">
+            <ul class="tips">
+              <li><b>D1</b> 存储分类、站点、设置与管理员账号，是唯一数据源。</li>
+              <li><b>KV</b> 缓存公开数据并做登录失败限流，加速访问、抵御暴力破解。</li>
+              <li>任何后台改动都会自动递增数据版本，前台缓存即时失效。</li>
+              <li>首次登录请立刻到「账号安全」修改默认密码。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>最近更新</h2></div>
+          <div class="panel-body" id="recentBox">
+            <p class="muted">加载中…</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 分类管理 -->
+      <section class="view" data-view="categories" hidden>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>分类列表</h2>
+            <button class="btn primary sm" id="addCategoryBtn" type="button">+ 新增分类</button>
+          </div>
+          <div class="panel-body">
+            <p class="hint">拖动分类可调整顺序，顺序即前台显示顺序。</p>
+            <div class="cat-list" id="catList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 站点管理 -->
+      <section class="view" data-view="sites" hidden>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>站点列表</h2>
+            <div class="head-tools">
+              <select id="siteFilter"></select>
+              <input id="siteSearch" type="search" placeholder="搜索站点名…" />
+              <label class="chk-all"><input type="checkbox" id="selectAll" /> 全选</label>
+              <button class="btn danger sm" id="batchDeleteBtn" type="button" disabled>删除选中</button>
+              <button class="btn primary sm" id="addSiteBtn" type="button">+ 新增站点</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <p class="hint">拖动行可排序；删除为不可恢复操作。</p>
+            <div class="site-table" id="siteTable"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 站点设置 -->
+      <section class="view" data-view="settings" hidden>
+        <form class="panel" id="settingsForm">
+          <div class="panel-head"><h2>基础信息</h2></div>
+          <div class="panel-body form-grid">
+            <label class="field"><span>站点标题</span><input id="setTitle" maxlength="30" /></label>
+            <label class="field"><span>副标题</span><input id="setSubtitle" maxlength="60" /></label>
+            <label class="field span2"><span>Logo 图片地址（留空则使用默认 N 标志）</span><input id="setLogo" maxlength="500" placeholder="https://..." /></label>
+            <label class="field"><span>页脚文字</span><input id="setFooter" maxlength="120" /></label>
+            <label class="field switch-field">
+              <span>背景粒子动效</span>
+              <label class="switch"><input type="checkbox" id="setBg" /><i></i></label>
+            </label>
+          </div>
+
+          <div class="panel-head"><h2>搜索引擎</h2><button class="btn sm" type="button" id="addEngineBtn">+ 添加引擎</button></div>
+          <div class="panel-body">
+            <div class="engine-list" id="engineList"></div>
+          </div>
+
+          <div class="panel-foot">
+            <button class="btn primary" type="submit">保存设置</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 账号安全 -->
+      <section class="view" data-view="account" hidden>
+        <form class="panel narrow" id="passwordForm">
+          <div class="panel-head"><h2>修改密码</h2></div>
+          <div class="panel-body form-grid">
+            <label class="field span2"><span>原密码</span><input id="oldPass" type="password" autocomplete="current-password" required /></label>
+            <label class="field span2"><span>新密码（至少 6 位）</span><input id="newPass" type="password" autocomplete="new-password" required /></label>
+            <label class="field span2"><span>确认新密码</span><input id="newPass2" type="password" autocomplete="new-password" required /></label>
+          </div>
+          <div class="panel-foot">
+            <button class="btn primary" type="submit">更新密码</button>
+          </div>
+        </form>
+
+        <div class="panel narrow">
+          <div class="panel-head"><h2>数据备份</h2></div>
+          <div class="panel-body">
+            <p class="hint">导出为 JSON 文件保存在本地；导入会<strong>覆盖</strong>现有全部分类与站点。</p>
+            <div class="btn-row">
+              <button class="btn" id="exportBtn" type="button">导出 JSON</button>
+              <label class="btn" for="importFile">导入 JSON</label>
+              <input id="importFile" type="file" accept="application/json" hidden />
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== 弹窗 ==================== -->
+  <div class="modal-mask" id="modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2 id="modalTitle">标题</h2>
+        <button class="modal-close" id="modalClose" type="button" aria-label="关闭">×</button>
+      </div>
+      <form id="modalForm">
+        <div class="modal-body" id="modalBody"></div>
+        <div class="modal-foot">
+          <button class="btn" type="button" id="modalCancel">取消</button>
+          <button class="btn primary" type="submit" id="modalSubmit">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/admin/admin.js"></script>
+</body>
+</html>

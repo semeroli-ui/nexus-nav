@@ -1,0 +1,529 @@
+/* ============================================================
+   NEXUS · 星穹导航  |  前台交互
+   ============================================================ */
+(function () {
+  'use strict';
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const state = {
+    data: null,
+    query: '',
+    category: 'all',
+    engineIndex: 0,
+    loading: true,
+  };
+
+  const PALETTE = [
+    ['#00e5ff', '#7c4dff'],
+    ['#39ff88', '#00b4d8'],
+    ['#ff8a3d', '#ff2e63'],
+    ['#7c4dff', '#ff4fd8'],
+    ['#00d4ff', '#0066ff'],
+    ['#ffd166', '#ff6b6b'],
+    ['#00f5a0', '#00d9f5'],
+    ['#a78bfa', '#22d3ee'],
+  ];
+
+  /* ---------------------------- 工具 ---------------------------- */
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escapeRegExp(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function highlight(text) {
+    const safe = escapeHtml(text);
+    const q = state.query.trim();
+    if (!q) return safe;
+    try {
+      return safe.replace(new RegExp(`(${escapeRegExp(escapeHtml(q))})`, 'gi'), '<mark>$1</mark>');
+    } catch (e) {
+      return safe;
+    }
+  }
+
+  function pickColor(name) {
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+    return PALETTE[hash % PALETTE.length];
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $('#toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  /* ---------------------------- 数据 ---------------------------- */
+  async function loadData() {
+    state.loading = true;
+    loadStart();
+    renderSkeleton();
+    try {
+      const res = await fetch('/api/data', { headers: { accept: 'application/json' } });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+      state.data = data;
+      state.loading = false;
+      applySettings(data.settings);
+      renderAll();
+      loadEnd();
+    } catch (err) {
+      state.loading = false;
+      loadEnd();
+      $('#grid').innerHTML = '';
+      $('#emptyBox').hidden = true;
+      $('#errorBox').hidden = false;
+      $('#errorTip').textContent = `接口返回：${err.message}`;
+      console.error('[NEXUS] 加载失败', err);
+    }
+  }
+
+  function applySettings(settings) {
+    if (!settings) return;
+    if (settings.title) {
+      const [main, ...rest] = settings.title.split(/\s+/);
+      $('#brandTitle').textContent = main || 'NEXUS';
+      if (rest.length) $('#brandSub').textContent = rest.join(' ');
+      document.title = settings.title;
+      const heroMain = $('#heroTitleMain');
+      const heroSub = $('#heroTitleSub');
+      if (heroMain) heroMain.textContent = main || 'NEXUS';
+      if (heroSub) heroSub.textContent = rest.join(' ');
+    }
+    if (settings.subtitle) $('#heroSub').textContent = settings.subtitle;
+    if (settings.footerText) $('#footerText').textContent = settings.footerText;
+
+    if (settings.logo) {
+      const mark = $('#brandMark');
+      mark.innerHTML = `<img src="${escapeHtml(settings.logo)}" alt="" style="width:100%;height:100%;object-fit:cover" />`;
+      mark.style.clipPath = 'none';
+      mark.style.borderRadius = '11px';
+      mark.style.background = 'transparent';
+    }
+
+    if (Array.isArray(settings.engines) && settings.engines.length) {
+      state.engines = settings.engines;
+      state.engineIndex = 0;
+      renderEngineMenu();
+      $('#engineLabel').textContent = settings.engines[0].name;
+    } else {
+      state.engines = [{ name: 'Google', url: 'https://www.google.com/search?q=' }];
+    }
+
+    // 背景动效开关
+    if (settings.bgEffect === false) {
+      $('#bg').style.display = 'none';
+      $('.grid-overlay').style.display = 'none';
+    }
+  }
+
+  /* ---------------------------- 渲染 ---------------------------- */
+  function renderSkeleton() {
+    const grid = $('#grid');
+    grid.innerHTML = Array.from({ length: 8 }, () => '<div class="skeleton"></div>').join('');
+    $('#emptyBox').hidden = true;
+    $('#errorBox').hidden = true;
+    $('#catBar').innerHTML = '';
+  }
+
+  function renderAll() {
+    renderCatBar();
+    renderGrid();
+    const sites = state.data.sites.length;
+    const cats = state.data.categories.length;
+    $('#statText').textContent = `已收录 ${sites} 个站点 · ${cats} 个分类`;
+  }
+
+  function renderCatBar() {
+    if (!state.data) return;
+    const { categories, sites } = state.data;
+    const counts = {};
+    sites.forEach((s) => { counts[s.category_id] = (counts[s.category_id] || 0) + 1; });
+
+    const items = [
+      `<button class="cat-pill ${state.category === 'all' ? 'active' : ''}" data-cat="all">
+         <span>全部</span><span class="cnt">${sites.length}</span>
+       </button>`,
+      ...categories.map(
+        (c) => `<button class="cat-pill ${state.category === c.id ? 'active' : ''}" data-cat="${escapeHtml(c.id)}">
+                  <span>${escapeHtml(c.icon || '')} ${escapeHtml(c.name)}</span>
+                  <span class="cnt">${counts[c.id] || 0}</span>
+                </button>`
+      ),
+    ];
+    $('#catBar').innerHTML = items.join('');
+
+    $('#catBar').querySelectorAll('.cat-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.category = btn.dataset.cat;
+        renderCatBar();
+        renderGrid();
+      });
+    });
+  }
+
+  function getFiltered() {
+    if (!state.data) return [];
+    const q = state.query.trim().toLowerCase();
+    return state.data.sites.filter((s) => {
+      if (state.category !== 'all' && s.category_id !== state.category) return false;
+      if (!q) return true;
+      const haystack = [s.name, s.description, s.url, ...(s.tags || [])].join(' ').toLowerCase();
+      return haystack.includes(q);
+    });
+  }
+
+  function renderGrid() {
+    const grid = $('#grid');
+    const list = getFiltered();
+
+    if (list.length === 0) {
+      grid.innerHTML = '';
+      $('#emptyBox').hidden = false;
+      $('#emptyTip').textContent = state.query
+        ? `没有找到与「${state.query}」相关的站点`
+        : '这个分类下还没有站点，去后台添加吧';
+      return;
+    }
+    $('#emptyBox').hidden = true;
+
+    grid.innerHTML = list
+      .map((s, i) => {
+        const [c1, c2] = pickColor(s.name);
+        const initial = (s.name || '?').trim().charAt(0).toUpperCase();
+        const iconHtml = s.icon
+          ? `<img src="${escapeHtml(s.icon)}" alt="" loading="lazy" onerror="this.remove();this.parentNode.textContent='${escapeHtml(initial)}'" />`
+          : escapeHtml(initial);
+        const tags = (s.tags || [])
+          .slice(0, 3)
+          .map((t) => `<span>${escapeHtml(t)}</span>`)
+          .join('');
+        return `
+          <a class="nav-card" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer"
+             style="--i:${i};--c1:${c1};--c2:${c2}" title="${escapeHtml(s.name)}">
+            <div class="card-icon">${iconHtml}</div>
+            <div class="card-body">
+              <div class="card-name">${highlight(s.name)}<span class="arrow">↗</span></div>
+              <div class="card-desc">${highlight(s.description || s.url)}</div>
+              ${tags ? `<div class="card-tags">${tags}</div>` : ''}
+            </div>
+          </a>`;
+      })
+      .join('');
+  }
+
+  /* ---------------------------- 搜索引擎 ---------------------------- */
+  function renderEngineMenu() {
+    const menu = $('#engineMenu');
+    if (!menu) return;
+    menu.innerHTML = (state.engines || [])
+      .map(
+        (e, i) =>
+          `<button type="button" data-idx="${i}" class="${i === state.engineIndex ? 'active' : ''}">${escapeHtml(e.name)}</button>`
+      )
+      .join('');
+
+    menu.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.engineIndex = Number(btn.dataset.idx);
+        $('#engineLabel').textContent = state.engines[state.engineIndex].name;
+        renderEngineMenu();
+        closeEngineMenu();
+        $('#heroInput').focus();
+      });
+    });
+  }
+
+  function closeEngineMenu() {
+    $('#engineMenu').classList.remove('open');
+    $('#engineBtn').setAttribute('aria-expanded', 'false');
+  }
+
+  function looksLikeUrl(str) {
+    const s = str.trim();
+    if (/^https?:\/\//i.test(s)) return true;
+    return /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(s) && !s.includes(' ');
+  }
+
+  function submitSearch(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return;
+    if (looksLikeUrl(raw)) {
+      window.open(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`, '_blank', 'noopener');
+      return;
+    }
+    const engine = (state.engines || [])[state.engineIndex] || { name: 'Google', url: 'https://www.google.com/search?q=' };
+    window.open(engine.url + encodeURIComponent(raw), '_blank', 'noopener');
+  }
+
+  /* ---------------------------- 加载进度条 ---------------------------- */
+  function loadStart() {
+    const bar = $('#loadBar');
+    if (!bar) return;
+    bar.style.transition = 'none';
+    bar.style.opacity = '1';
+    bar.style.width = '0%';
+    requestAnimationFrame(() => {
+      bar.style.transition = 'width 0.5s cubic-bezier(0.2,0.8,0.2,1), opacity 0.4s';
+      bar.style.width = '38%';
+    });
+  }
+
+  function loadEnd() {
+    const bar = $('#loadBar');
+    if (!bar) return;
+    bar.style.width = '100%';
+    setTimeout(() => { bar.style.opacity = '0'; }, 280);
+  }
+
+  /* ---------------------------- 随机站点 ---------------------------- */
+  function openRandomSite() {
+    if (!state.data) return;
+    const pool = getFiltered();
+    const list = pool.length ? pool : state.data.sites;
+    if (!list.length) { toast('还没有可跳转的站点'); return; }
+    const site = list[Math.floor(Math.random() * list.length)];
+    window.open(site.url, '_blank', 'noopener');
+    toast(`随机打开：${site.name}`);
+  }
+
+  /* ---------------------------- 时钟 ---------------------------- */
+  function startClock() {
+    const timeEl = $('#clockTime');
+    const dateEl = $('#clockDate');
+    const pad = (n) => String(n).padStart(2, '0');
+    const tick = () => {
+      const d = new Date();
+      timeEl.textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      dateEl.textContent = `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${'日一二三四五六'[d.getDay()]}`;
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+
+  /* ---------------------------- 主题 ---------------------------- */
+  const ICON_MOON =
+    '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  const ICON_SUN =
+    '<svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+  function syncThemeIcon() {
+    const btn = $('#themeToggle');
+    if (!btn) return;
+    const light = document.documentElement.dataset.theme === 'light';
+    btn.innerHTML = light ? ICON_SUN : ICON_MOON;
+    btn.title = light ? '切换到深色主题' : '切换到浅色主题';
+  }
+
+  function initTheme() {
+    const saved = localStorage.getItem('nexus_theme');
+    if (saved) document.documentElement.dataset.theme = saved;
+    syncThemeIcon();
+
+    $('#themeToggle').addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('nexus_theme', next);
+      syncThemeIcon();
+      window.dispatchEvent(new Event('nexus-theme'));
+    });
+  }
+
+  /* ---------------------------- 粒子背景 ---------------------------- */
+  function initCanvas() {
+    const canvas = $('#bg');
+    const ctx = canvas.getContext('2d');
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let w = 0, h = 0, dots = [], raf = null;
+    const mouse = { x: -9999, y: -9999 };
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resize() {
+      w = canvas.width = Math.floor(window.innerWidth * dpr);
+      h = canvas.height = Math.floor(window.innerHeight * dpr);
+      canvas.style.width = window.innerWidth + 'px';
+      canvas.style.height = window.innerHeight + 'px';
+      const count = Math.min(120, Math.max(30, Math.round((window.innerWidth * window.innerHeight) / 15000)));
+      dots = Array.from({ length: count }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        vx: (Math.random() - 0.5) * 0.28 * dpr,
+        vy: (Math.random() - 0.5) * 0.28 * dpr,
+        r: (Math.random() * 1.3 + 0.5) * dpr,
+      }));
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, w, h);
+      const light = document.documentElement.dataset.theme === 'light';
+      const dotRGB = light ? '16, 108, 150' : '120, 220, 255';
+      const lineRGB = light ? '0, 118, 168' : '0, 200, 255';
+      const dotAlpha = light ? 0.45 : 0.55;
+      const lineAlpha = light ? 0.1 : 0.13;
+      const maxDist = 140 * dpr;
+
+      for (let i = 0; i < dots.length; i++) {
+        const d = dots[i];
+        if (!reduce) {
+          d.x += d.vx;
+          d.y += d.vy;
+          // 鼠标轻微排斥
+          const dx = d.x - mouse.x;
+          const dy = d.y - mouse.y;
+          const dist2 = dx * dx + dy * dy;
+          if (dist2 < (120 * dpr) ** 2 && dist2 > 0.01) {
+            const f = (1 - Math.sqrt(dist2) / (120 * dpr)) * 0.35;
+            d.x += (dx / Math.sqrt(dist2)) * f * 2;
+            d.y += (dy / Math.sqrt(dist2)) * f * 2;
+          }
+          if (d.x < 0 || d.x > w) d.vx *= -1;
+          if (d.y < 0 || d.y > h) d.vy *= -1;
+          d.x = Math.max(0, Math.min(w, d.x));
+          d.y = Math.max(0, Math.min(h, d.y));
+        }
+
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${dotRGB}, ${dotAlpha})`;
+        ctx.fill();
+
+        for (let j = i + 1; j < dots.length; j++) {
+          const o = dots[j];
+          const dx = d.x - o.x, dy = d.y - o.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < maxDist) {
+            ctx.beginPath();
+            ctx.moveTo(d.x, d.y);
+            ctx.lineTo(o.x, o.y);
+            ctx.strokeStyle = `rgba(${lineRGB}, ${lineAlpha * (1 - dist / maxDist)})`;
+            ctx.lineWidth = 0.6 * dpr;
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
+    function frame() {
+      draw();
+      raf = requestAnimationFrame(frame);
+    }
+
+    resize();
+    if (reduce) {
+      // 减少动效：只静态绘制一次
+      draw();
+    } else {
+      frame();
+    }
+
+    window.addEventListener('resize', () => {
+      cancelAnimationFrame(raf);
+      resize();
+      if (reduce) draw();
+      else frame();
+    });
+    window.addEventListener('nexus-theme', () => {
+      if (reduce) draw();
+    });
+    window.addEventListener('mousemove', (e) => {
+      mouse.x = e.clientX * dpr;
+      mouse.y = e.clientY * dpr;
+    });
+    window.addEventListener('mouseout', () => { mouse.x = -9999; mouse.y = -9999; });
+  }
+
+  /* ---------------------------- 事件绑定 ---------------------------- */
+  function bindEvents() {
+    $('#heroSearch').addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitSearch($('#heroInput').value);
+    });
+
+    $('#engineBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const menu = $('#engineMenu');
+      const open = menu.classList.toggle('open');
+      $('#engineBtn').setAttribute('aria-expanded', String(open));
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.engine-picker')) closeEngineMenu();
+    });
+
+    $('#quickSearch').addEventListener('input', (e) => {
+      state.query = e.target.value;
+      if (state.data) renderGrid();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const tag = (document.activeElement && document.activeElement.tagName) || '';
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(tag);
+      if (e.key === '/' && !typing) {
+        e.preventDefault();
+        $('#quickSearch').focus();
+      }
+      if (e.key === 'Escape') {
+        closeEngineMenu();
+        if (typing) document.activeElement.blur();
+      }
+    });
+
+    $('#retryBtn').addEventListener('click', loadData);
+
+    // 随机逛一个
+    const randomBtn = $('#randomBtn');
+    if (randomBtn) randomBtn.addEventListener('click', openRandomSite);
+
+    // 回到顶部
+    const toTop = $('#toTop');
+    if (toTop) {
+      window.addEventListener(
+        'scroll',
+        () => toTop.classList.toggle('show', window.scrollY > 420),
+        { passive: true }
+      );
+      toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    }
+
+    // 移动端底部导航
+    $$('.mobile-nav [data-act]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.act;
+        if (act === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (act === 'search') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          setTimeout(() => $('#quickSearch').focus(), 220);
+        }
+        if (act === 'random') openRandomSite();
+      });
+    });
+  }
+
+  /* ---------------------------- 启动 ---------------------------- */
+  function init() {
+    initTheme();
+    startClock();
+    initCanvas();
+    bindEvents();
+    loadData();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
