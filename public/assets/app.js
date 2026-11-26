@@ -80,9 +80,11 @@
       applySettings(data.settings);
       renderAll();
       loadEnd();
+      finishBoot();
     } catch (err) {
       state.loading = false;
       loadEnd();
+      finishBoot();
       $('#grid').innerHTML = '';
       $('#emptyBox').hidden = true;
       $('#errorBox').hidden = false;
@@ -267,6 +269,58 @@
     }
     const engine = (state.engines || [])[state.engineIndex] || { name: 'Google', url: 'https://www.google.com/search?q=' };
     window.open(engine.url + encodeURIComponent(raw), '_blank', 'noopener');
+  }
+
+  /* ---------------------------- 开机动画 ---------------------------- */
+  const boot = {
+    timer: null,
+    started: 0,
+    progress: 0,
+    done: false,
+    lines: ['INITIALIZING', 'LOADING GRID', 'RESOLVING RESOURCES', 'SYSTEM ONLINE'],
+  };
+
+  function startBoot() {
+    const el = $('#boot');
+    if (!el || boot.done) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.remove();
+      return;
+    }
+    boot.started = Date.now();
+    const tick = () => {
+      if (boot.done) return;
+      boot.progress = Math.min(100, boot.progress + 8 + Math.random() * 16);
+      const idx = Math.min(boot.lines.length - 1, Math.floor((boot.progress / 100) * boot.lines.length));
+      $('#bootText').textContent = boot.lines[idx];
+      $('#bootPercent').textContent = Math.floor(boot.progress) + '%';
+      $('#bootFill').style.width = boot.progress + '%';
+
+      if (boot.progress >= 100) {
+        boot.timer = null;
+        finishBoot();
+        return;
+      }
+      boot.timer = setTimeout(tick, 90 + Math.random() * 60);
+    };
+    tick();
+  }
+
+  function finishBoot() {
+    if (boot.done) return;
+    if (Date.now() - boot.started < 1100) {
+      setTimeout(finishBoot, 200);
+      return;
+    }
+    boot.done = true;
+    if (boot.timer) clearTimeout(boot.timer);
+    const el = $('#boot');
+    if (el) {
+      el.classList.add('done');
+      setTimeout(() => el.remove(), 700);
+    }
+    const title = $('.hero-title');
+    if (title) title.classList.add('reveal');
   }
 
   /* ---------------------------- 加载进度条 ---------------------------- */
@@ -510,6 +564,31 @@
         if (act === 'random') openRandomSite();
       });
     });
+
+    // 效果 1：卡片 3D 鼠标跟随倾斜
+    const grid = $('#grid');
+    const tiltOK =
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (grid && tiltOK) {
+      grid.addEventListener('mousemove', (e) => {
+        const card = e.target.closest('.nav-card');
+        if (!card) return;
+        const rect = card.getBoundingClientRect();
+        const cx = (e.clientX - rect.left) / rect.width - 0.5;
+        const cy = (e.clientY - rect.top) / rect.height - 0.5;
+        card.style.setProperty('--rx', `${(-cy * 14).toFixed(2)}deg`);
+        card.style.setProperty('--ry', `${(cx * 16).toFixed(2)}deg`);
+      });
+
+      grid.addEventListener('mouseleave', () => {
+        $$('.nav-card').forEach((c) => {
+          c.style.setProperty('--rx', '0deg');
+          c.style.setProperty('--ry', '0deg');
+        });
+      });
+    }
   }
 
   /* ---------------------------- 启动 ---------------------------- */
@@ -518,6 +597,7 @@
     startClock();
     initCanvas();
     bindEvents();
+    startBoot();
     loadData();
   }
 

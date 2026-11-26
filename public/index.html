@@ -21,6 +21,15 @@
 </head>
 <body>
   <div class="load-bar" id="loadBar" aria-hidden="true"></div>
+
+  <div class="boot" id="boot" aria-hidden="true">
+    <div class="boot-inner">
+      <div class="boot-mark">N</div>
+      <div class="boot-bar"><i id="bootFill"></i></div>
+      <div class="boot-text"><span id="bootText">INITIALIZING</span><em id="bootPercent">0%</em></div>
+    </div>
+  </div>
+
   <canvas id="bg" aria-hidden="true"></canvas>
   <div class="grid-overlay" aria-hidden="true"></div>
   <div class="scanlines" aria-hidden="true"></div>

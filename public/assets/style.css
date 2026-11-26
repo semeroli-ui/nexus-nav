@@ -424,6 +424,7 @@ kbd {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 14px;
+  perspective: 1100px;
 }
 
 .nav-card {
@@ -439,7 +440,9 @@ kbd {
   overflow: hidden;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.3s, background 0.3s, box-shadow 0.3s;
+  transform: rotateX(var(--ry, 0deg)) rotateY(var(--rx, 0deg));
+  transform-style: preserve-3d;
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.3s, background 0.3s, box-shadow 0.3s;
   animation: cardIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   animation-delay: calc(var(--i, 0) * 28ms);
 }
@@ -477,11 +480,12 @@ kbd {
   pointer-events: none;
 }
 .nav-card:hover {
-  transform: translateY(-4px);
+  transform: rotateX(var(--ry, 0deg)) rotateY(var(--rx, 0deg)) translateY(-4px) translateZ(8px);
   background: var(--card-hover);
   border-color: rgba(0, 229, 255, 0.28);
-  box-shadow: 0 18px 44px -22px rgba(0, 229, 255, 0.5);
+  box-shadow: 0 22px 52px -24px rgba(0, 229, 255, 0.6);
 }
+.card-body > * { transform: translateZ(26px); }
 .nav-card:hover::before, .nav-card:hover::after { opacity: 1; }
 .nav-card:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 
@@ -672,6 +676,87 @@ mark { background: rgba(0, 229, 255, 0.25); color: var(--cyan); border-radius: 3
   opacity: 1;
 }
 .load-bar.done { width: 100%; opacity: 0; }
+
+/* ---------------- 开机动画 ---------------- */
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: #05070d;
+  background-image:
+    radial-gradient(700px 420px at 50% 30%, rgba(0, 229, 255, 0.22), transparent 62%),
+    radial-gradient(620px 380px at 70% 90%, rgba(124, 77, 255, 0.24), transparent 60%);
+  transition: opacity 0.6s ease, visibility 0.6s ease;
+}
+.boot::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(0, 229, 255, 0.95), transparent);
+  box-shadow: 0 0 26px rgba(0, 229, 255, 0.85);
+  animation: bootScan 1.7s linear infinite;
+}
+.boot.done { opacity: 0; visibility: hidden; pointer-events: none; }
+@keyframes bootScan { from { top: 0; } to { top: 100%; } }
+
+.boot-inner {
+  width: min(320px, 78vw);
+  text-align: center;
+  animation: bootIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes bootIn { from { opacity: 0; transform: translateY(14px); } }
+.boot-mark {
+  width: 64px; height: 64px;
+  margin: 0 auto 20px;
+  display: grid; place-items: center;
+  font-family: var(--font-tech);
+  font-weight: 900;
+  font-size: 28px;
+  color: #04121b;
+  background: linear-gradient(140deg, var(--cyan), var(--purple));
+  clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0% 50%);
+  box-shadow: 0 0 44px -6px rgba(0, 229, 255, 0.95);
+  animation: bootPulse 1.7s ease-in-out infinite;
+}
+@keyframes bootPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.93); opacity: 0.78; }
+}
+.boot-bar {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.boot-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--cyan), var(--purple));
+  box-shadow: 0 0 14px var(--cyan);
+  transition: width 0.12s linear;
+}
+.boot-text {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-tech);
+  font-size: 10.5px;
+  letter-spacing: 0.26em;
+  color: var(--muted);
+}
+.boot-text em { font-style: normal; color: var(--cyan); }
+
+/* 开机结束后标题入场 */
+.hero-title .grad, .hero-title .thin { opacity: 0; transform: translateY(14px); }
+.hero-title.reveal .grad { animation: titleIn 0.65s 0.06s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+.hero-title.reveal .thin { animation: titleIn 0.7s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+@keyframes titleIn { to { opacity: 1; transform: none; } }
 
 /* ---------------- 文本按钮 ---------------- */
 .link-btn {
