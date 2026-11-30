@@ -6,7 +6,7 @@
  */
 import { fail, verifyToken } from './_lib.js';
 
-const PUBLIC_GET = new Set(['/api/data', '/api/settings']);
+const PUBLIC_GET = new Set(['/api/data', '/api/settings', '/api/favicon']);
 const PUBLIC_POST = new Set(['/api/login']);
 
 export async function onRequest(context) {

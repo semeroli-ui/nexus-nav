@@ -206,9 +206,9 @@
       .map((s, i) => {
         const [c1, c2] = pickColor(s.name);
         const initial = (s.name || '?').trim().charAt(0).toUpperCase();
-        const iconHtml = s.icon
-          ? `<img src="${escapeHtml(s.icon)}" alt="" loading="lazy" onerror="this.remove();this.parentNode.textContent='${escapeHtml(initial)}'" />`
-          : escapeHtml(initial);
+        // 没有手动图标时，交给 Worker 自动抓取（带 KV 缓存），失败自动回落为首字母
+        const iconSrc = s.icon || `/api/favicon?url=${encodeURIComponent(s.url)}`;
+        const iconHtml = `<img src="${escapeHtml(iconSrc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-f="${escapeHtml(initial)}" onerror="this.parentNode.textContent=this.dataset.f;this.remove()" />`;
         const tags = (s.tags || [])
           .slice(0, 3)
           .map((t) => `<span>${escapeHtml(t)}</span>`)

@@ -274,9 +274,11 @@
           <input class="row-chk" type="checkbox" data-chk="${esc(s.id)}" ${store.selected.has(s.id) ? 'checked' : ''} aria-label="选择 ${esc(s.name)}" />
           <span class="drag-dots">⋮⋮</span>
           <span class="site-fav">${
-            s.icon
-              ? `<img src="${esc(s.icon)}" alt="" onerror="this.remove();this.parentNode.textContent='${esc((s.name || '?').charAt(0).toUpperCase())}'" />`
-              : esc((s.name || '?').charAt(0).toUpperCase())
+            (() => {
+              const ini = (s.name || '?').charAt(0).toUpperCase();
+              const src = s.icon || `/api/favicon?url=${encodeURIComponent(s.url)}`;
+              return `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" data-f="${esc(ini)}" onerror="this.parentNode.textContent=this.dataset.f;this.remove()" />`;
+            })()
           }</span>
           <span class="site-name" title="${esc(s.name)}">${esc(s.name)}</span>
           <span class="site-url" title="${esc(s.url)}">${esc(s.url)}</span>
