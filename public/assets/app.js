@@ -401,9 +401,57 @@
     const canvas = $('#bg');
     const ctx = canvas.getContext('2d');
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let w = 0, h = 0, dots = [], raf = null;
+    let w = 0, h = 0, dots = [], stars = [], meteors = [], raf = null;
+    let lastMeteor = 0, nextMeteorGap = 4500;
     const mouse = { x: -9999, y: -9999 };
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    /* 预渲染发光贴图，避免每帧创建径向渐变 */
+    const glowSprite = (() => {
+      const size = 64;
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      grd.addColorStop(0, 'rgba(255,255,255,1)');
+      grd.addColorStop(0.25, 'rgba(190,235,255,0.55)');
+      grd.addColorStop(1, 'rgba(120,200,255,0)');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, size, size);
+      return c;
+    })();
+
+    function makeStar() {
+      const tint = Math.random();
+      return {
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: (0.35 + Math.random() * 1.1) * dpr,
+        depth: 0.25 + Math.random() * 0.75,   // 视差深度
+        base: 0.35 + Math.random() * 0.55,    // 基础亮度
+        phase: Math.random() * Math.PI * 2,   // 闪烁相位
+        speed: 0.5 + Math.random() * 1.6,     // 闪烁速度
+        vy: (0.008 + Math.random() * 0.022) * dpr,
+        glow: Math.random() < 0.07,           // 少量亮星带光晕
+        rgb: tint < 0.14 ? '0, 226, 255' : tint < 0.26 ? '176, 158, 255' : '226, 240, 255',
+      };
+    }
+
+    function spawnMeteor() {
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const speed = (5.5 + Math.random() * 5) * dpr;
+      const angle = 0.4 + Math.random() * 0.2;
+      meteors.push({
+        x: dir === 1 ? -30 * dpr : w + 30 * dpr,
+        y: Math.random() * h * 0.55,
+        vx: dir * speed * Math.cos(angle),
+        vy: speed * Math.sin(angle),
+        len: (100 + Math.random() * 90) * dpr,
+        life: 1,
+        decay: 0.009 + Math.random() * 0.006,
+      });
+      if (meteors.length > 2) meteors.shift();
+    }
 
     function resize() {
       w = canvas.width = Math.floor(window.innerWidth * dpr);
@@ -418,9 +466,14 @@
         vy: (Math.random() - 0.5) * 0.28 * dpr,
         r: (Math.random() * 1.3 + 0.5) * dpr,
       }));
+
+      // 星空层：按面积铺密度，移动端自动减量
+      const starCount = Math.min(260, Math.max(70, Math.round((window.innerWidth * window.innerHeight) / 9000)));
+      stars = Array.from({ length: starCount }, makeStar);
+      meteors = [];
     }
 
-    function draw() {
+    function draw(now) {
       ctx.clearRect(0, 0, w, h);
       const light = document.documentElement.dataset.theme === 'light';
       const dotRGB = light ? '16, 108, 150' : '120, 220, 255';
@@ -428,7 +481,47 @@
       const dotAlpha = light ? 0.45 : 0.55;
       const lineAlpha = light ? 0.1 : 0.13;
       const maxDist = 140 * dpr;
+      const time = (now || 0) / 1000;
 
+      // 鼠标视差（-0.5 ~ 0.5）
+      const px = (mouse.x - w / 2) / (w || 1);
+      const py = (mouse.y - h / 2) / (h || 1);
+
+      /* ---------- 1. 星空层：闪烁 + 视差 + 光晕 ---------- */
+      ctx.globalCompositeOperation = light ? 'source-over' : 'lighter';
+      for (let i = 0; i < stars.length; i++) {
+        const s = stars[i];
+
+        if (!reduce) {
+          s.y += s.vy;
+          if (s.y > h + 2) {
+            s.y = -2;
+            s.x = Math.random() * w;
+          }
+        }
+
+        // 正弦闪烁：0.45 ~ 1.0 之间呼吸
+        const twinkle = reduce ? 0.85 : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(time * s.speed + s.phase));
+        const alpha = s.base * twinkle * (light ? 0.42 : 1);
+        const srgb = light ? '36, 78, 128' : s.rgb;
+        const x = s.x + (reduce ? 0 : px * s.depth * 16 * dpr);
+        const y = s.y + (reduce ? 0 : py * s.depth * 16 * dpr);
+
+        if (s.glow && !light) {
+          const gs = s.r * 10;
+          ctx.globalAlpha = alpha * 0.8;
+          ctx.drawImage(glowSprite, x - gs / 2, y - gs / 2, gs, gs);
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.beginPath();
+        ctx.arc(x, y, s.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${srgb}, ${alpha.toFixed(3)})`;
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+
+      /* ---------- 2. 星座连线 ---------- */
       for (let i = 0; i < dots.length; i++) {
         const d = dots[i];
         if (!reduce) {
@@ -468,26 +561,77 @@
           }
         }
       }
+
+      /* ---------- 3. 流星 ---------- */
+      if (!reduce) {
+        for (let i = meteors.length - 1; i >= 0; i--) {
+          const m = meteors[i];
+          m.x += m.vx;
+          m.y += m.vy;
+          m.life -= m.decay;
+
+          if (m.life <= 0 || m.x < -220 * dpr || m.x > w + 220 * dpr || m.y > h + 120 * dpr) {
+            meteors.splice(i, 1);
+            continue;
+          }
+
+          const mag = Math.hypot(m.vx, m.vy) || 1;
+          const tx = m.x - (m.vx / mag) * m.len;
+          const ty = m.y - (m.vy / mag) * m.len;
+
+          const headRGB = light ? '24, 112, 168' : '215, 246, 255';
+          const tailRGB = light ? '70, 150, 200' : '120, 220, 255';
+
+          const grad = ctx.createLinearGradient(m.x, m.y, tx, ty);
+          grad.addColorStop(0, `rgba(${headRGB}, ${(0.9 * m.life).toFixed(3)})`);
+          grad.addColorStop(0.35, `rgba(${tailRGB}, ${(0.4 * m.life).toFixed(3)})`);
+          grad.addColorStop(1, `rgba(${tailRGB}, 0)`);
+
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 1.6 * dpr;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(m.x, m.y);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, 1.6 * dpr, 0, Math.PI * 2);
+          ctx.fillStyle = light
+            ? `rgba(24, 112, 168, ${(0.95 * m.life).toFixed(3)})`
+            : `rgba(255, 255, 255, ${(0.95 * m.life).toFixed(3)})`;
+          ctx.fill();
+        }
+      }
     }
 
-    function frame() {
-      draw();
+    function frame(now) {
+      const t = now || 0;
+      // 不定时来一颗流星
+      if (t - lastMeteor > nextMeteorGap) {
+        spawnMeteor();
+        lastMeteor = t;
+        nextMeteorGap = 3500 + Math.random() * 6500;
+      }
+      draw(t);
       raf = requestAnimationFrame(frame);
     }
 
     resize();
+    lastMeteor = performance.now();
     if (reduce) {
       // 减少动效：只静态绘制一次
       draw();
     } else {
-      frame();
+      raf = requestAnimationFrame(frame);
     }
 
     window.addEventListener('resize', () => {
       cancelAnimationFrame(raf);
       resize();
+      lastMeteor = performance.now();
       if (reduce) draw();
-      else frame();
+      else raf = requestAnimationFrame(frame);
     });
     window.addEventListener('nexus-theme', () => {
       if (reduce) draw();
