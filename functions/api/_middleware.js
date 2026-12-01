@@ -5,6 +5,7 @@
  * - Token 内 token_ver 与 D1 中的 token_ver 必须一致（改密后旧 Token 立即失效）
  */
 import { fail, verifyToken } from './_lib.js';
+import { isTokenBlacklisted } from './_blacklist.js';
 
 const PUBLIC_GET = new Set(['/api/data', '/api/settings', '/api/favicon']);
 const PUBLIC_POST = new Set(['/api/login']);
@@ -28,6 +29,7 @@ export async function onRequest(context) {
 
   const payload = await verifyToken(token, env);
   if (!payload) return fail('登录已过期，请重新登录', 401);
+  if (await isTokenBlacklisted(env, token)) return fail('登录已过期，请重新登录', 401);
 
   const admin = await env.DB.prepare('SELECT token_ver FROM admin_user WHERE id = 1').first();
   if (!admin || Number(admin.token_ver) !== Number(payload.ver)) {

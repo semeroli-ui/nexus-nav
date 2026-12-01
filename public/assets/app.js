@@ -122,14 +122,15 @@
       renderEngineMenu();
       $('#engineLabel').textContent = settings.engines[0].name;
     } else {
-      state.engines = [{ name: 'Google', url: 'https://www.google.com/search?q=' }];
+      state.engines = [{ name: '百度', url: 'https://www.baidu.com/s?wd=' }];
     }
 
-    // 背景动效开关
-    if (settings.bgEffect === false) {
-      $('#bg').style.display = 'none';
-      $('.grid-overlay').style.display = 'none';
-    }
+    // 背景动效开关：canvas、网格、星云、极光一起控制
+    const bgOff = settings.bgEffect === false;
+    ['#bg', '.grid-overlay', '.nebula', '.aurora'].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.style.display = bgOff ? 'none' : '';
+    });
   }
 
   /* ---------------------------- 渲染 ---------------------------- */
@@ -267,7 +268,7 @@
       window.open(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`, '_blank', 'noopener');
       return;
     }
-    const engine = (state.engines || [])[state.engineIndex] || { name: 'Google', url: 'https://www.google.com/search?q=' };
+    const engine = (state.engines || [])[state.engineIndex] || { name: '百度', url: 'https://www.baidu.com/s?wd=' };
     window.open(engine.url + encodeURIComponent(raw), '_blank', 'noopener');
   }
 
@@ -283,8 +284,14 @@
   function startBoot() {
     const el = $('#boot');
     if (!el || boot.done) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // 同一浏览器会话只播一次，刷新不再强制等待
+    let seen = false;
+    try { seen = sessionStorage.getItem('nexus_booted') === '1'; } catch (_) {}
+    if (seen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      boot.done = true;
       el.remove();
+      const title = $('.hero-title');
+      if (title) title.classList.add('reveal');
       return;
     }
     boot.started = Date.now();
@@ -313,6 +320,7 @@
       return;
     }
     boot.done = true;
+    try { sessionStorage.setItem('nexus_booted', '1'); } catch (_) {}
     if (boot.timer) clearTimeout(boot.timer);
     const el = $('#boot');
     if (el) {
@@ -458,7 +466,12 @@
       h = canvas.height = Math.floor(window.innerHeight * dpr);
       canvas.style.width = window.innerWidth + 'px';
       canvas.style.height = window.innerHeight + 'px';
-      const count = Math.min(120, Math.max(30, Math.round((window.innerWidth * window.innerHeight) / 15000)));
+      // 移动端降低连线节点数，避免 O(n²) 计算拖慢帧率
+      const isSmall = window.innerWidth < 680;
+      const count = Math.min(
+        isSmall ? 30 : 80,
+        Math.max(16, Math.round((window.innerWidth * window.innerHeight) / (isSmall ? 26000 : 20000)))
+      );
       dots = Array.from({ length: count }, () => ({
         x: Math.random() * w,
         y: Math.random() * h,
@@ -481,6 +494,7 @@
       const dotAlpha = light ? 0.45 : 0.55;
       const lineAlpha = light ? 0.1 : 0.13;
       const maxDist = 140 * dpr;
+      const maxDist2 = maxDist * maxDist;
       const time = (now || 0) / 1000;
 
       // 鼠标视差（-0.5 ~ 0.5）
@@ -549,9 +563,12 @@
 
         for (let j = i + 1; j < dots.length; j++) {
           const o = dots[j];
-          const dx = d.x - o.x, dy = d.y - o.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < maxDist) {
+          const dx = d.x - o.x;
+          if (dx > maxDist || dx < -maxDist) continue; // 廉价排除，避免无效开方
+          const dy = d.y - o.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < maxDist2) {
+            const dist = Math.sqrt(d2);
             ctx.beginPath();
             ctx.moveTo(d.x, d.y);
             ctx.lineTo(o.x, o.y);

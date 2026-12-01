@@ -18,8 +18,9 @@ export async function onRequestPost({ request, env }) {
       .bind(id, String(c.name || '未命名').slice(0, 20), String(c.icon || '').slice(0, 4), i + 1, Date.now());
   });
 
+  // 只接受 http/https，避免导入备份时注入 javascript: 等危险协议
   const siteStmts = sites
-    .filter((s) => s && s.name && s.url)
+    .filter((s) => s && s.name && /^https?:\/\//i.test(String(s.url || '').trim()))
     .map((s, i) => {
       const categoryId = catIdMap.get(s.categoryId || s.category_id) || categories[0]?.id || '';
       return env.DB.prepare(
@@ -43,5 +44,9 @@ export async function onRequestPost({ request, env }) {
   if (siteStmts.length) await env.DB.batch(siteStmts);
 
   await bumpVersion(env);
-  return ok({ categories: catStmts.length, sites: siteStmts.length });
+  return ok({
+    categories: catStmts.length,
+    sites: siteStmts.length,
+    skipped: sites.length - siteStmts.length,
+  });
 }

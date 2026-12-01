@@ -50,7 +50,7 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('logo', ''),
   ('bg_effect', '1'),
   ('footer_text', 'NEXUS NAV · Cloudflare Pages + Workers + D1 + KV'),
-  ('engines', '[{"name":"Google","url":"https://www.google.com/search?q="},{"name":"Bing","url":"https://www.bing.com/search?q="},{"name":"百度","url":"https://www.baidu.com/s?wd="},{"name":"GitHub","url":"https://github.com/search?q="}]');
+  ('engines', '[{"name":"百度","url":"https://www.baidu.com/s?wd="},{"name":"Bing","url":"https://www.bing.com/search?q="},{"name":"Google","url":"https://www.google.com/search?q="},{"name":"GitHub","url":"https://github.com/search?q="}]');
 
 -- ---------- 分类 ----------
 INSERT OR IGNORE INTO categories (id, name, icon, sort) VALUES

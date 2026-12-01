@@ -1,6 +1,23 @@
 /* ============================================================
    NEXUS 控制台样式
    ============================================================ */
+
+/* 字体本地化：不再依赖 Google Fonts */
+@font-face {
+  font-family: 'Orbitron';
+  src: url('/assets/fonts/orbitron-latin.woff2') format('woff2');
+  font-weight: 500 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('/assets/fonts/inter-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --bg: #05070d;
   --panel: #0a0f1a;

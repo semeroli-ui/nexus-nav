@@ -357,12 +357,10 @@
     const okDel = await confirmDialog('批量删除', `确定删除选中的 ${ids.length} 个站点吗？此操作不可恢复。`);
     if (!okDel) return;
     try {
-      for (const id of ids) {
-        await api(`/api/sites/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      }
+      const res = await api('/api/sites-batch-delete', { method: 'POST', body: { ids } });
       store.selected.clear();
       await loadData();
-      toast(`已删除 ${ids.length} 个站点`);
+      toast(`已删除 ${res.count ?? ids.length} 个站点`);
     } catch (err) {
       toast(err.message, true);
       await loadData();
@@ -406,9 +404,7 @@
       bodyHtml:
         fieldHtml({ name: 'name', label: '站点名称', value: site?.name || '', required: true, placeholder: 'GitHub' }) +
         fieldHtml({ name: 'url', label: '网址', value: site?.url || '', required: true, placeholder: 'https://github.com' }) +
-        `<label class="field"><span>所属分类</span><select data-name="categoryId" ${
-          isEdit ? 'disabled' : ''
-        }>${categoryOptions(site?.category_id || store.data.categories[0].id)}</select></label>` +
+        `<label class="field"><span>所属分类</span><select data-name="categoryId">${categoryOptions(site?.category_id || store.data.categories[0].id)}</select></label>` +
         fieldHtml({ name: 'description', label: '一句话描述', value: site?.description || '', placeholder: '全球最大代码托管平台' }) +
         fieldHtml({ name: 'icon', label: '图标地址（可选，留空显示首字母）', value: site?.icon || '', placeholder: 'https://...' }) +
         fieldHtml({ name: 'tags', label: '标签（逗号分隔，最多 8 个）', value: (site?.tags || []).join(','), placeholder: '代码,开源' }),
@@ -420,10 +416,10 @@
           icon: v.icon,
           tags: v.tags,
         };
+        payload.categoryId = v.categoryId;
         if (isEdit) {
           await api(`/api/sites/${encodeURIComponent(site.id)}`, { method: 'PUT', body: payload });
         } else {
-          payload.categoryId = v.categoryId;
           await api('/api/sites', { method: 'POST', body: payload });
         }
         await loadData();
@@ -445,7 +441,7 @@
     $('#setBg').checked = s.bgEffect !== false;
     store.enginesDraft = Array.isArray(s.engines) && s.engines.length
       ? s.engines.map((e) => ({ ...e }))
-      : [{ name: 'Google', url: 'https://www.google.com/search?q=' }];
+      : [{ name: '百度', url: 'https://www.baidu.com/s?wd=' }];
     renderEngineList();
   }
 
@@ -546,9 +542,9 @@
         `将导入 ${parsed.categories.length} 个分类、${parsed.sites.length} 个站点，并覆盖现有全部数据，确定继续吗？`
       );
       if (!okImport) return;
-      await api('/api/import', { method: 'POST', body: { categories: parsed.categories, sites: parsed.sites } });
+      const res = await api('/api/import', { method: 'POST', body: { categories: parsed.categories, sites: parsed.sites } });
       await loadData();
-      toast('导入完成');
+      toast(res.skipped ? `导入完成，跳过 ${res.skipped} 条无效网址` : '导入完成');
     } catch (err) {
       toast(err.message || '导入失败', true);
     } finally {
@@ -580,6 +576,11 @@
     $('#modal').hidden = true;
     modalHandler = null;
     $('#modalForm').reset();
+    if (pendingConfirm) {
+      const done = pendingConfirm;
+      pendingConfirm = null;
+      done();
+    }
   }
 
   $('#modalForm').addEventListener('submit', async (e) => {
@@ -611,19 +612,22 @@
     }
   });
 
+  let pendingConfirm = null;
+
   function confirmDialog(title, message) {
     return new Promise((resolve) => {
+      if (pendingConfirm) pendingConfirm(); // 防重复弹窗留下悬挂 Promise
       openModal({
         title,
         bodyHtml: `<p style="margin:0;font-size:13.5px;line-height:1.7;color:var(--muted)">${esc(message)}</p>`,
         submitText: '确定',
-        onSubmit: async () => { resolve(true); },
+        onSubmit: async () => {
+          pendingConfirm = null;
+          resolve(true);
+        },
       });
-      const cancel = $('#modalCancel');
-      const close = $('#modalClose');
-      const handler = () => resolve(false);
-      cancel.addEventListener('click', handler, { once: true });
-      close.addEventListener('click', handler, { once: true });
+      // 取消 / 关闭统一由 closeModal 处理，不再累积事件监听器
+      pendingConfirm = () => resolve(false);
     });
   }
 

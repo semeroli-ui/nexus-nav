@@ -2,6 +2,22 @@
    NEXUS · 星穹导航  |  深空科技感样式
    ============================================================ */
 
+/* 字体本地化：不再依赖 Google Fonts，国内访问更稳 */
+@font-face {
+  font-family: 'Orbitron';
+  src: url('/assets/fonts/orbitron-latin.woff2') format('woff2');
+  font-weight: 500 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('/assets/fonts/inter-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @property --angle {
   syntax: '<angle>';
   initial-value: 0deg;

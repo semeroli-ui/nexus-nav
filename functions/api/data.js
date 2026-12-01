@@ -17,7 +17,7 @@ export async function onRequestGet({ env }) {
   const [cats, sites, settingsRows] = await Promise.all([
     env.DB.prepare('SELECT id, name, icon, sort FROM categories ORDER BY sort ASC, created_at ASC').all(),
     env.DB.prepare(
-      'SELECT id, category_id, name, url, description, icon, tags, sort FROM sites ORDER BY sort ASC, created_at ASC'
+      'SELECT id, category_id, name, url, description, icon, tags, sort, created_at FROM sites ORDER BY sort ASC, created_at ASC'
     ).all(),
     env.DB.prepare("SELECT key, value FROM settings WHERE key != 'data_version'").all(),
   ]);
@@ -28,7 +28,8 @@ export async function onRequestGet({ env }) {
   const payload = {
     settings: normalizeSettings(rawSettings),
     categories: cats.results,
-    sites: sites.results.map(normalizeSite),
+    // 显式补回 created_at：后台「最近更新」依赖此字段排序
+    sites: sites.results.map((row) => ({ ...normalizeSite(row), created_at: row.created_at })),
   };
 
   await env.KV.put(cacheKey, JSON.stringify(payload), { expirationTtl: 3600 });

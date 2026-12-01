@@ -29,35 +29,53 @@ function b64ToBuf(b64) {
   return out;
 }
 
-/** 禁止访问内网 / 本机地址，避免 SSRF */
+/** 禁止访问内网 / 本机地址，避免 SSRF；重定向每一跳都会重新校验 */
 function isBlockedHost(host) {
-  const h = host.toLowerCase();
-  if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  const h = host.toLowerCase().replace(/\.$/, '');
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) {
     const [a, b] = h.split('.').map(Number);
     if (a === 10 || a === 127 || a === 0) return true;
     if (a === 192 && b === 168) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 169 && b === 254) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
   }
   if (h.includes(':')) return true; // IPv6 直接拒绝
   return false;
 }
 
+/**
+ * 带超时的抓取：禁用自动重定向，逐跳校验目标地址，防止通过 302 绕过 SSRF 防护。
+ */
 async function fetchWithTimeout(url, accept) {
+  let current = url;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT * 2);
   try {
-    const res = await fetch(url, {
-      redirect: 'follow',
-      signal: controller.signal,
-      headers: {
-        accept: accept || 'image/*,*/*;q=0.8',
-        'user-agent': 'Mozilla/5.0 (compatible; NEXUS-Nav/1.0; +https://pages.dev)',
-      },
-      cf: { cacheTtl: 3600, cacheEverything: false },
-    });
-    return res;
+    for (let hop = 0; hop < 5; hop++) {
+      let parsed;
+      try { parsed = new URL(current); } catch { return null; }
+      if (!/^https?:$/.test(parsed.protocol) || isBlockedHost(parsed.hostname)) return null;
+
+      const res = await fetch(current, {
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: {
+          accept: accept || 'image/*,*/*;q=0.8',
+          'user-agent': 'Mozilla/5.0 (compatible; NEXUS-Nav/1.0; +https://pages.dev)',
+        },
+        cf: { cacheTtl: 3600, cacheEverything: false },
+      });
+
+      if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+        try { current = new URL(res.headers.get('location'), current).href; }
+        catch { return null; }
+        continue;
+      }
+      return res;
+    }
+    return null; // 重定向次数过多
   } catch {
     return null;
   } finally {
@@ -87,7 +105,6 @@ async function readImage(res) {
 /** 从 HTML 里找图标地址 */
 function extractIconHrefs(html, baseUrl) {
   const out = [];
-  const linkRe = /<link\b[^>]*>/gi;
   const tagRe = /<link\b[^>]*>/gi;
   let m;
   while ((m = tagRe.exec(html)) !== null) {
