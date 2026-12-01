@@ -98,6 +98,118 @@ body {
   mix-blend-mode: overlay;
 }
 
+/* ---------------- 星云光斑 ---------------- */
+.nebula {
+  position: fixed;
+  inset: -12%;
+  z-index: 0;
+  pointer-events: none;
+  filter: blur(72px);
+  opacity: 0.6;
+}
+.nebula .blob {
+  position: absolute;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+.nebula .b1 {
+  width: 52vw; height: 46vw;
+  left: 2%; top: 4%;
+  background: radial-gradient(circle at 42% 42%, rgba(0, 229, 255, 0.30), transparent 62%);
+  animation: nebulaA 40s ease-in-out infinite alternate;
+}
+.nebula .b2 {
+  width: 48vw; height: 48vw;
+  right: 0%; top: 14%;
+  background: radial-gradient(circle at 55% 45%, rgba(124, 77, 255, 0.32), transparent 64%);
+  animation: nebulaB 52s ease-in-out infinite alternate;
+}
+.nebula .b3 {
+  width: 44vw; height: 44vw;
+  left: 26%; bottom: -10%;
+  background: radial-gradient(circle at 50% 50%, rgba(57, 255, 150, 0.18), transparent 66%);
+  animation: nebulaC 60s ease-in-out infinite alternate;
+}
+@keyframes nebulaA {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(5%, 4%, 0) scale(1.12); }
+}
+@keyframes nebulaB {
+  from { transform: translate3d(0, 0, 0) scale(1.05); }
+  to { transform: translate3d(-6%, 3%, 0) scale(0.95); }
+}
+@keyframes nebulaC {
+  from { transform: translate3d(0, 0, 0) scale(0.98); }
+  to { transform: translate3d(4%, -5%, 0) scale(1.1); }
+}
+
+/* ---------------- 极光带 ---------------- */
+.aurora {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: screen;
+  overflow: hidden;
+}
+.aurora::before,
+.aurora::after {
+  content: '';
+  position: absolute;
+  left: -25vw;
+  right: -25vw;
+  height: 30vh;
+  border-radius: 50%;
+  filter: blur(58px);
+  will-change: transform;
+}
+.aurora::before {
+  top: 8vh;
+  background: linear-gradient(90deg,
+    transparent 0%,
+    rgba(0, 229, 255, 0.20) 22%,
+    rgba(57, 255, 168, 0.16) 46%,
+    rgba(124, 77, 255, 0.20) 74%,
+    transparent 100%);
+  transform: rotate(-4deg);
+  animation: auroraA 30s ease-in-out infinite alternate;
+}
+.aurora::after {
+  top: 24vh;
+  background: linear-gradient(90deg,
+    transparent 0%,
+    rgba(124, 77, 255, 0.18) 24%,
+    rgba(0, 229, 255, 0.15) 55%,
+    rgba(57, 255, 168, 0.16) 82%,
+    transparent 100%);
+  transform: rotate(3deg);
+  animation: auroraB 40s ease-in-out infinite alternate;
+  opacity: 0.85;
+}
+@keyframes auroraA {
+  from { transform: translate3d(-3%, -1%, 0) rotate(-4deg) scaleY(0.9); }
+  50% { transform: translate3d(1%, 1%, 0) rotate(-1deg) scaleY(1.08); }
+  to { transform: translate3d(5%, -2%, 0) rotate(-5deg) scaleY(0.96); }
+}
+@keyframes auroraB {
+  from { transform: translate3d(4%, 2%, 0) rotate(3deg) scaleY(1); }
+  50% { transform: translate3d(-2%, -2%, 0) rotate(1deg) scaleY(0.88); }
+  to { transform: translate3d(-6%, 3%, 0) rotate(4deg) scaleY(1.06); }
+}
+
+@media (max-width: 680px) {
+  .nebula { filter: blur(46px); opacity: 0.45; }
+  .nebula .b3 { display: none; }
+  .aurora { opacity: 0.38; }
+  .aurora::before, .aurora::after { filter: blur(40px); height: 22vh; }
+}
+
+[data-theme='light'] .nebula { opacity: 0.4; }
+[data-theme='light'] .aurora { mix-blend-mode: normal; opacity: 0.42; }
+
 /* ---------------- 顶栏 ---------------- */
 .topbar {
   position: sticky;
