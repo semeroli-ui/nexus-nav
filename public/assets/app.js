@@ -466,13 +466,13 @@
       });
     }
     // 浏览器自动播放策略：首次交互后才唤醒音频上下文
+    // pointerdown 覆盖现代浏览器；touchstart/mousedown/keydown 兜底老版 iOS Safari 等
+    const wakeEvents = ['pointerdown', 'touchstart', 'mousedown', 'keydown'];
     const wakeOnce = () => {
       sfx.wake();
-      document.removeEventListener('pointerdown', wakeOnce);
-      document.removeEventListener('keydown', wakeOnce);
+      wakeEvents.forEach((ev) => document.removeEventListener(ev, wakeOnce));
     };
-    document.addEventListener('pointerdown', wakeOnce);
-    document.addEventListener('keydown', wakeOnce);
+    wakeEvents.forEach((ev) => document.addEventListener(ev, wakeOnce, { passive: true }));
   }
 
   /* ---------------------------- 主题 ---------------------------- */
@@ -765,12 +765,16 @@
     // 卡片划过 / 点击音效：事件委托，覆盖动态渲染的卡片
     const gridSound = $('#grid');
     if (gridSound) {
-      gridSound.addEventListener('mouseover', (e) => {
-        const card = e.target.closest('.nav-card');
-        if (!card) return;
-        const from = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('.nav-card') : null;
-        if (card !== from) sfx.hover();
-      });
+      // 触屏设备没有真正的悬停，mouseover 会在点击时合成触发，导致音效叠加，故跳过
+      const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+      if (canHover) {
+        gridSound.addEventListener('mouseover', (e) => {
+          const card = e.target.closest('.nav-card');
+          if (!card) return;
+          const from = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('.nav-card') : null;
+          if (card !== from) sfx.hover();
+        });
+      }
       gridSound.addEventListener('click', (e) => {
         if (e.target.closest('.nav-card')) sfx.click();
       });
