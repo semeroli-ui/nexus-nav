@@ -66,6 +66,66 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
   }
 
+  /* ---------------------------- 交互音效 ---------------------------- */
+  /* Web Audio 实时合成，零外部音频文件；受浏览器策略限制，首次点击后才能发声 */
+  const sfx = {
+    enabled: (() => {
+      try { return localStorage.getItem('nexus_sfx') !== 'off'; } catch (_) { return true; }
+    })(),
+    ctx: null,
+    lastHover: 0,
+
+    /** 首次用户交互时创建 / 恢复音频上下文 */
+    wake() {
+      if (!this.enabled) return;
+      try {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          this.ctx = new AC();
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+      } catch (_) {
+        this.ctx = null;
+      }
+    },
+
+    /** 合成一个短促滑音 */
+    tone(freq, slide, vol, dur, type) {
+      if (!this.enabled) return;
+      this.wake();
+      if (!this.ctx) return;
+      const ctx = this.ctx;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(slide, t + dur);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(vol, t + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    },
+
+    /** 划过卡片：极轻的短 tick，带节流 */
+    hover() {
+      const now = performance.now();
+      if (now - this.lastHover < 90) return;
+      this.lastHover = now;
+      this.tone(1150, 820, 0.035, 0.06, 'sine');
+    },
+
+    /** 点击卡片：清脆的科技 blip */
+    click() {
+      this.tone(560, 960, 0.1, 0.13, 'triangle');
+      this.tone(1180, 1560, 0.028, 0.08, 'sine');
+    },
+  };
+
   /* ---------------------------- 数据 ---------------------------- */
   async function loadData() {
     state.loading = true;
@@ -171,6 +231,7 @@
 
     $('#catBar').querySelectorAll('.cat-pill').forEach((btn) => {
       btn.addEventListener('click', () => {
+        sfx.click();
         state.category = btn.dataset.cat;
         renderCatBar();
         renderGrid();
@@ -241,6 +302,7 @@
 
     menu.querySelectorAll('button').forEach((btn) => {
       btn.addEventListener('click', () => {
+        sfx.click();
         state.engineIndex = Number(btn.dataset.idx);
         $('#engineLabel').textContent = state.engines[state.engineIndex].name;
         renderEngineMenu();
@@ -376,6 +438,43 @@
     setInterval(tick, 1000);
   }
 
+  /* ---------------------------- 音效开关 ---------------------------- */
+  const ICON_SOUND_ON =
+    '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16.5 8.6a5 5 0 0 1 0 6.8M19.2 5.8a9 9 0 0 1 0 12.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const ICON_SOUND_OFF =
+    '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m17 9 5 6m0-6-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+  function syncSoundIcon() {
+    const btn = $('#soundToggle');
+    if (!btn) return;
+    btn.innerHTML = sfx.enabled ? ICON_SOUND_ON : ICON_SOUND_OFF;
+    btn.title = sfx.enabled ? '关闭交互音效' : '开启交互音效';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-pressed', String(sfx.enabled));
+  }
+
+  function initSfx() {
+    syncSoundIcon();
+    const btn = $('#soundToggle');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        sfx.enabled = !sfx.enabled;
+        try { localStorage.setItem('nexus_sfx', sfx.enabled ? 'on' : 'off'); } catch (_) {}
+        syncSoundIcon();
+        if (sfx.enabled) { sfx.wake(); sfx.click(); }
+        toast(sfx.enabled ? '交互音效已开启' : '交互音效已关闭');
+      });
+    }
+    // 浏览器自动播放策略：首次交互后才唤醒音频上下文
+    const wakeOnce = () => {
+      sfx.wake();
+      document.removeEventListener('pointerdown', wakeOnce);
+      document.removeEventListener('keydown', wakeOnce);
+    };
+    document.addEventListener('pointerdown', wakeOnce);
+    document.addEventListener('keydown', wakeOnce);
+  }
+
   /* ---------------------------- 主题 ---------------------------- */
   const ICON_MOON =
     '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
@@ -396,6 +495,7 @@
     syncThemeIcon();
 
     $('#themeToggle').addEventListener('click', () => {
+      sfx.click();
       const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
       document.documentElement.dataset.theme = next;
       localStorage.setItem('nexus_theme', next);
@@ -662,13 +762,29 @@
 
   /* ---------------------------- 事件绑定 ---------------------------- */
   function bindEvents() {
+    // 卡片划过 / 点击音效：事件委托，覆盖动态渲染的卡片
+    const gridSound = $('#grid');
+    if (gridSound) {
+      gridSound.addEventListener('mouseover', (e) => {
+        const card = e.target.closest('.nav-card');
+        if (!card) return;
+        const from = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('.nav-card') : null;
+        if (card !== from) sfx.hover();
+      });
+      gridSound.addEventListener('click', (e) => {
+        if (e.target.closest('.nav-card')) sfx.click();
+      });
+    }
+
     $('#heroSearch').addEventListener('submit', (e) => {
       e.preventDefault();
+      sfx.click();
       submitSearch($('#heroInput').value);
     });
 
     $('#engineBtn').addEventListener('click', (e) => {
       e.stopPropagation();
+      sfx.click();
       const menu = $('#engineMenu');
       const open = menu.classList.toggle('open');
       $('#engineBtn').setAttribute('aria-expanded', String(open));
@@ -700,7 +816,7 @@
 
     // 随机逛一个
     const randomBtn = $('#randomBtn');
-    if (randomBtn) randomBtn.addEventListener('click', openRandomSite);
+    if (randomBtn) randomBtn.addEventListener('click', () => { sfx.click(); openRandomSite(); });
 
     // 回到顶部
     const toTop = $('#toTop');
@@ -755,6 +871,7 @@
   /* ---------------------------- 启动 ---------------------------- */
   function init() {
     initTheme();
+    initSfx();
     startClock();
     initCanvas();
     bindEvents();
